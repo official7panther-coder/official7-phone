@@ -5,7 +5,7 @@
 /* phone shim: published pages have no pop-up boxes, iPhone needs inline video */
 (()=>{let last="",at=0;
 window.confirm=m=>{if(m===last&&Date.now()-at<6000){last="";return true;}last=m;at=Date.now();const n=document.createElement("div");n.textContent="Tap the same button again to confirm";n.style.cssText="position:fixed;left:16px;right:16px;bottom:calc(20px + env(safe-area-inset-bottom,0px));z-index:99999;background:#2f7bff;color:#fff;padding:12px;border-radius:12px;text-align:center";document.body.appendChild(n);setTimeout(()=>n.remove(),3000);return false;};
-window.prompt=(m,d)=>d??null; window.alert=()=>{};
+
 const inline=()=>document.querySelectorAll("video").forEach(v=>{v.setAttribute("playsinline","");v.setAttribute("webkit-playsinline","");});
 addEventListener("DOMContentLoaded",()=>{inline();new MutationObserver(inline).observe(document.body,{childList:true,subtree:true});});})();
 </script>
@@ -5956,6 +5956,20 @@ addEventListener("load",()=>{ setTimeout(()=>{
     meta.videoClips=[...(meta.videoClips||[]),...added]; activeClipId=added[0].id; input.value=""; saveState(); renderVideoPane(meta);
     document.querySelector("dialog.o7-add")?.close(); showToast(added.length+" video(s) added");
   }, true);
+})();
+</script>
+<style>
+.o7-add input,.o7-add textarea,.o7-add select{font-size:16px!important;-webkit-user-select:text!important;user-select:text!important;touch-action:manipulation}
+</style>
+<script>
+/* phone: a pop-up box for the game name, in case the keyboard will not type into the form */
+(()=>{ const input=document.getElementById("video-game-add-input"), add=document.getElementById("video-game-add-btn"); if(!input||!add) return;
+  const button=document.createElement("button"); button.className="btn primary"; button.type="button"; button.textContent="Type game name";
+  input.before(button);
+  button.addEventListener("click",()=>{
+    const name=(window.prompt("Game name, for example: Ohio State vs Texas")||"").trim(); if(!name) return;
+    input.disabled=false; add.disabled=false; input.value=name; add.click();
+  });
 })();
 </script>
 </body>
