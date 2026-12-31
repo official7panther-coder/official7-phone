@@ -5908,35 +5908,6 @@ window.O7_CHANGELOG = [
 
 </script>
 <script>
-/* phone Drive: paste the OAuth file or Client ID, sign in, copy a video onto this phone */
-addEventListener("load",()=>{ setTimeout(()=>{
-  const dlg=document.querySelector("dialog.o7-add"); if(!dlg) return;
-  const back=location.origin+location.pathname, box=document.createElement("div");
-  box.innerHTML='<h3>Google Drive</h3><label>Choose your Google JSON file <input type="file" id="pd-file"></label><textarea id="pd-id" rows="3" style="width:100%" placeholder="Paste your OAuth file text or Client ID"></textarea><button class="btn primary" id="pd-go">Connect Drive</button> <select id="pd-list" style="max-width:100%"></select> <button class="btn" id="pd-get">Add from Drive</button><p id="pd-msg"></p>';
-  dlg.prepend(box);
-  const $=s=>box.querySelector(s), say=t=>{$("#pd-msg").textContent=t;};
-  const hash=new URLSearchParams(location.hash.slice(1));
-  if(hash.get("access_token")){ localStorage.setItem("pd-token",JSON.stringify({t:hash.get("access_token"),until:Date.now()+(+hash.get("expires_in")-60)*1000})); history.replaceState(null,"",back); }
-  const token=()=>{ const k=JSON.parse(localStorage.getItem("pd-token")||"null"); return k&&k.until>Date.now()?k.t:null; };
-  const api=async url=>{ const r=await fetch("https://www.googleapis.com/drive/v3/files"+url,{headers:{Authorization:"Bearer "+token()}}); if(!r.ok) throw new Error("Drive said "+r.status+". Check the Drive API is enabled, then connect again."); return r; };
-  async function list(){ try{ const d=await (await api("?pageSize=100&orderBy=modifiedTime desc&fields=files(id,name,size)&q="+encodeURIComponent("mimeType contains 'video/' and trashed=false"))).json();
-    $("#pd-list").replaceChildren(...d.files.map(f=>new Option(f.name+" ("+Math.round(f.size/1048576)+" MB)",f.id))); say(d.files.length?"Connected. Pick a video.":"Connected, but no videos found."); }catch(e){ say(e.message); } }
-  $("#pd-id").value=localStorage.getItem("pd-client")||"";
-  $("#pd-file").onchange=async e=>{ const f=e.target.files[0]; if(f){ $("#pd-id").value=await f.text(); say("File read. Tap Connect Drive."); } };
-  $("#pd-go").onclick=()=>{ const text=$("#pd-id").value, id=(text.match(/[\w-]+\.apps\.googleusercontent\.com/)||[])[0];
-    if(!id){ say("No Client ID found in that text."); return; }
-    if(/"installed"/.test(text)){ say("That is a Desktop client. Make a Web application client instead."); return; }
-    localStorage.setItem("pd-client",id); $("#pd-id").value=id;
-    location.href="https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams({client_id:id,redirect_uri:back,response_type:"token",scope:"https://www.googleapis.com/auth/drive.readonly"}); };
-  $("#pd-get").onclick=async()=>{ const sel=$("#pd-list"), player=currentFilmPlayerId; if(!sel.value||!player) return say("Connect and pick a video first.");
-    const name=sel.selectedOptions[0].text.replace(/ \(\d+ MB\)$/,""), id="vc"+Date.now(); say("Downloading. Keep this screen open…");
-    try{ const blob=await (await api("/"+sel.value+"?alt=media")).blob(); await idbPutBlob("phone-"+id,blob);
-      const meta=getMeta(player); meta.videoClips=[...(meta.videoClips||[]),{id,kind:"upload",fileKey:"phone-"+id,url:"",filename:name,label:name.replace(/\.[^.]+$/,""),...selectedVideoGame(meta),statKey:null}];
-      activeClipId=id; saveState(); renderVideoPane(meta); dlg.close(); }catch(e){ say("Could not add it: "+e.message); } };
-  if(token()) list();
-},500); });
-</script>
-<script>
 /* phone: the upload button saves videos from the Files app onto this phone */
 (()=>{ const btn=document.getElementById("video-upload-btn"); if(!btn) return; btn.textContent="Add video from Files";
   document.addEventListener("click", async e=>{
@@ -5961,16 +5932,74 @@ addEventListener("load",()=>{ setTimeout(()=>{
 <style>
 .o7-add input,.o7-add textarea,.o7-add select{font-size:16px!important;-webkit-user-select:text!important;user-select:text!important;touch-action:manipulation}
 </style>
+<style>
+.o7-add{width:min(460px,94vw);padding:14px;box-sizing:border-box}
+.pd *{box-sizing:border-box}.pd input,.pd button{font-size:16px;width:100%;margin:0 0 8px;-webkit-user-select:text;user-select:text}
+.pd input{padding:12px;border-radius:10px;border:1px solid #2b4f8f;background:#061027;color:#fff}
+.pd .row{display:flex;gap:8px}.pd .row input{flex:1;min-width:0}.pd .row button{width:auto}
+#pd-results button{text-align:left;overflow-wrap:anywhere}#pd-results{max-height:42vh;overflow:auto}
+.o7-add summary{padding:10px 0;font-weight:700}
+</style>
 <script>
-/* phone: a pop-up box for the game name, in case the keyboard will not type into the form */
-(()=>{ const input=document.getElementById("video-game-add-input"), add=document.getElementById("video-game-add-btn"); if(!input||!add) return;
-  const button=document.createElement("button"); button.className="btn primary"; button.type="button"; button.textContent="Type game name";
-  input.before(button);
-  button.addEventListener("click",()=>{
-    const name=(window.prompt("Game name, for example: Ohio State vs Texas")||"").trim(); if(!name) return;
-    input.disabled=false; add.disabled=false; input.value=name; add.click();
-  });
-})();
+/* phone: search every folder and file in Google Drive */
+addEventListener("load",()=>{ setTimeout(()=>{
+  const dlg=document.querySelector("dialog.o7-add"); if(!dlg) return;
+  const more=document.createElement("details"); more.innerHTML="<summary>Other ways to add</summary>";
+  [...dlg.children].forEach(el=>more.appendChild(el));
+  const box=document.createElement("div"); box.className="pd";
+  box.innerHTML='<button class="btn" id="pd-close">Close</button><h3>Google Drive</h3>'+
+    '<div id="pd-login"><input id="pd-id" placeholder="Client ID"><input type="file" id="pd-file"><button class="btn primary" id="pd-go">Connect Drive</button></div>'+
+    '<div id="pd-main"><div class="row"><input id="pd-q" type="search" placeholder="Search a game, folder or file" enterkeyhint="search"><button class="btn primary" id="pd-search">Search</button></div>'+
+    '<input id="pd-game" placeholder="Game name (optional)"><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div></div><p id="pd-msg"></p>';
+  dlg.append(box,more);
+  more.querySelectorAll("h3,button").forEach(el=>{ if(/bring in a game/i.test(el.textContent)) el.closest("div").style.display="none"; });
+  const $=s=>box.querySelector(s), say=t=>{$("#pd-msg").textContent=t;};
+  const back=location.origin+location.pathname;
+  const token=()=>{ const k=JSON.parse(localStorage.getItem("pd-token")||"null"); return k&&k.until>Date.now()?k.t:null; };
+  const show=()=>{ $("#pd-login").hidden=!!token(); $("#pd-main").hidden=!token(); };
+  const hash=new URLSearchParams(location.hash.slice(1));
+  if(hash.get("access_token")){ localStorage.setItem("pd-token",JSON.stringify({t:hash.get("access_token"),until:Date.now()+(+hash.get("expires_in")-60)*1000})); history.replaceState(null,"",back); }
+  $("#pd-close").onclick=()=>dlg.close();
+  $("#pd-id").value=localStorage.getItem("pd-client")||"";
+  $("#pd-file").onchange=async e=>{ const f=e.target.files[0]; if(f) $("#pd-id").value=await f.text(); };
+  $("#pd-go").onclick=()=>{ const id=($("#pd-id").value.match(/[\w-]+\.apps\.googleusercontent\.com/)||[])[0];
+    if(!id){ say("No Client ID found."); return; }
+    localStorage.setItem("pd-client",id);
+    location.href="https://accounts.google.com/o/oauth2/v2/auth?"+new URLSearchParams({client_id:id,redirect_uri:back,response_type:"token",scope:"https://www.googleapis.com/auth/drive.readonly"}); };
+  async function api(path){ const r=await fetch("https://www.googleapis.com/drive/v3/files"+path,{headers:{Authorization:"Bearer "+token()}});
+    if(r.status===401){ localStorage.removeItem("pd-token"); show(); throw new Error("Sign-in ended. Connect again."); }
+    if(!r.ok) throw new Error("Drive error "+r.status); return r; }
+  const isFolder=f=>f.mimeType==="application/vnd.google-apps.folder";
+  let folderName="";
+  async function find(q){
+    say("Searching…"); $("#pd-results").replaceChildren();
+    try{
+      const d=await (await api("?"+new URLSearchParams({q,pageSize:"200",orderBy:"folder,name",fields:"files(id,name,mimeType)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json();
+      d.files.forEach(f=>{ const b=document.createElement("button"); b.className="btn"; b.textContent=(isFolder(f)?"📁 ":/^video\//.test(f.mimeType)?"🎬 ":"📄 ")+f.name; b.onclick=()=>open(f); $("#pd-results").appendChild(b); });
+      say(d.files.length?d.files.length+" found":"Nothing found. Try one word of the name.");
+    }catch(e){ say(e.message); }
+  }
+  const clean=t=>t.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
+  function search(){ const t=$("#pd-q").value.trim(); folderName=""; $("#pd-back").hidden=true; find((t?"name contains '"+clean(t)+"' and ":"'root' in parents and ")+"trashed=false"); }
+  $("#pd-search").onclick=search;
+  $("#pd-q").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); search(); } };
+  $("#pd-back").onclick=()=>{ $("#pd-q").value=""; search(); };
+  async function open(f){
+    if(isFolder(f)){ folderName=f.name; $("#pd-back").hidden=false; find("'"+f.id+"' in parents and trashed=false"); return; }
+    if(!/^video\//.test(f.mimeType)){ say("Only videos can be added on the phone."); return; }
+    const player=currentFilmPlayerId; if(!player){ say("Close this and pick a player first."); return; }
+    say("Adding "+f.name+". Keep this screen open…");
+    try{
+      const id="vc"+Date.now(), blob=await (await api("/"+f.id+"?alt=media&supportsAllDrives=true")).blob(); await idbPutBlob("phone-"+id,blob);
+      const meta=getMeta(player), label=$("#pd-game").value.trim()||folderName;
+      let game={gameKey:null,gameLabel:null};
+      if(label){ meta.videoGames=meta.videoGames||[]; let g=meta.videoGames.find(x=>x.label===label); if(!g){ g={gameKey:"custom:"+player+":"+Date.now(),label}; meta.videoGames.push(g); } game={gameKey:g.gameKey,gameLabel:label}; }
+      meta.videoClips=[...(meta.videoClips||[]),{id,kind:"upload",fileKey:"phone-"+id,url:"",filename:f.name,label:f.name.replace(/\.[^.]+$/,""),...game,statKey:null}];
+      activeClipId=id; saveState(); renderVideoPane(meta); say(""); dlg.close(); showToast("Video added");
+    }catch(e){ say("Could not add it: "+e.message); }
+  }
+  show(); if(token()) search();
+},600); });
 </script>
 </body>
 </html>
