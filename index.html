@@ -5713,7 +5713,7 @@ loadPackagedSharedFilmManifest();
     } else if(tab === "report"){
       body = `<p class="o7-sub">Full stat line, position rank and breakdown live on the Reports page.</p><button class="btn primary" id="o7-open-report">Open scouting report</button>`;
     } else if(tab === "notes"){
-      const rows = []; 
+      const rows = [];
       clipsAll().filter(c=>(c.gameKey||"overall")===sc.key || sc.key==="overall").forEach(c=>(clipInfoOf(m,c.id).notes||[]).forEach(n=>rows.push({c,n})));
       body = `<h4>Game notes</h4><div class="o7-addrow"><input id="o7-gnote-in" placeholder="Add a note for ${esc(sc.label)}…"><button class="btn" id="o7-gnote-add">+ Note</button></div>
         <div class="o7-notelist">${(gi.notes||[]).map(n=>`<div class="o7-note"><p>${esc(n.text)}</p><button class="o7-x" data-gndel="${n.id}">🗑</button></div>`).join("")}
@@ -5950,10 +5950,10 @@ addEventListener("load",()=>{ setTimeout(()=>{
   const more=document.createElement("details"); more.innerHTML="<summary>Other ways to add</summary>";
   [...dlg.children].forEach(el=>more.appendChild(el));
   const box=document.createElement("div"); box.className="pd";
-  box.innerHTML='<button class="btn" id="pd-close">Close</button><h3>Google Drive</h3>'+
+  box.innerHTML='<h3>Bring in a game</h3>'+
     '<div id="pd-login"><input id="pd-id" placeholder="Client ID"><input type="file" id="pd-file"><button class="btn primary" id="pd-go">Connect Drive</button></div>'+
-    '<div id="pd-main"><div class="row"><input id="pd-q" type="search" placeholder="Search a game, folder or file" enterkeyhint="search"><button class="btn primary" id="pd-search">Search</button></div>'+
-    '<input id="pd-game" placeholder="Game name (optional)"><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div><div id="pd-related"></div></div><p id="pd-msg"></p>';
+    '<div id="pd-main"><div class="video-form"><input id="pd-q" type="search" placeholder="Search your Drive videos" enterkeyhint="search"><button class="btn primary" id="pd-search">Find in Drive</button></div>'+
+    '<label>Game video<select id="pd-video"><option value="">Search Drive to choose a game video</option></select></label><input id="pd-game" placeholder="Game name (optional)" hidden><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div><label>XChange file<input type="file" id="pd-xc"></label><label>Play-by-play CSV (optional)<input type="file" id="pd-pbp"></label><button class="btn primary" id="pd-bring">Bring in game</button><div id="pd-related"></div></div><p id="pd-msg"></p><button class="btn" id="pd-close">Close</button>';
   // Put the complete Drive search bar first and keep the legacy controls
   // collapsed below it. Search is no longer limited to the first few files.
   dlg.append(box,more);
@@ -5986,12 +5986,14 @@ addEventListener("load",()=>{ setTimeout(()=>{
     if(!r.ok) throw new Error("Drive error "+r.status); return r; }
   const isFolder=f=>f.mimeType==="application/vnd.google-apps.folder";
   let folderName="";
+  let chosen=null, findLast=[];
   async function find(q, pageToken=""){
     say("Searching…"); $("#pd-results").replaceChildren();
     try{
       const params={q,pageSize:"1000",orderBy:"folder,name",fields:"nextPageToken,files(id,name,mimeType,modifiedTime,size,parents,fullFileExtension)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}; if(pageToken) params.pageToken=pageToken;
       const d=await (await api("?"+new URLSearchParams(params))).json();
-      d.files.forEach(f=>{ const b=document.createElement("button"); b.className="btn"; b.textContent=(isFolder(f)?"📁 ":/^video\//.test(f.mimeType)?"🎬 ":"📄 ")+f.name; b.onclick=()=>open(f); $("#pd-results").appendChild(b); });
+      findLast=d.files; const vids=d.files.filter(f=>/^video\//.test(f.mimeType)); $("#pd-video").innerHTML='<option value="">Choose a game video</option>'+vids.map(f=>`<option value="${f.id}">${f.name}</option>`).join("");
+      const folders=d.files.filter(isFolder); $("#pd-results").innerHTML=folders.map(f=>`<button class="btn" data-folder="${f.id}">📁 ${f.name}</button>`).join(""); folders.forEach(f=>$("#pd-results").querySelector(`[data-folder="${f.id}"]`).onclick=()=>{folderName=f.name;$("#pd-back").hidden=false;find("'"+f.id+"' in parents and trashed=false");});
       if(d.nextPageToken){ const b=document.createElement("button"); b.className="btn"; b.textContent="Load more Drive files"; b.onclick=()=>find(q,d.nextPageToken); $("#pd-results").appendChild(b); }
       say(d.files.length?d.files.length+" found":"Nothing found. Try one word of the name.");
     }catch(e){ say(e.message); }
@@ -6009,6 +6011,8 @@ addEventListener("load",()=>{ setTimeout(()=>{
   const clean=t=>t.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
   function search(){ const t=$("#pd-q").value.trim(); folderName=""; $("#pd-back").hidden=true; find((t?"name contains '"+clean(t)+"' and ":"'root' in parents and ")+"trashed=false"); }
   $("#pd-search").onclick=search;
+  $("#pd-video").onchange=()=>{ chosen=(findLast||[]).find(f=>f.id===$("#pd-video").value)||null; if(chosen) showRelated(chosen); };
+  $("#pd-bring").onclick=()=>{ if(!chosen){say("Search Drive and choose a game video first.");return;} open(chosen); };
   $("#pd-q").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); search(); } };
   $("#pd-back").onclick=()=>{ $("#pd-q").value=""; search(); };
   async function open(f){
