@@ -1455,7 +1455,7 @@ canvas.o7-draw,.o7-draw{touch-action:none}
           <button class="btn primary" id="video-save-btn">Add clip</button>
         </div>
         <div class="video-form" style="margin-top:8px;">
-          <input type="file" id="video-file-input" accept="video/*" multiple style="flex:1;">
+          <input type="file" id="video-file-input" multiple style="flex:1;">
           <button class="btn primary" id="video-upload-btn">Add video</button>
           <button class="btn" id="o7-drive-connect">Connect Google Drive</button>
           <label style="flex-basis:100%"><input type="checkbox" id="o7-share"> Also publish publicly to GitHub (needs owner token, one file at a time)</label>
@@ -4333,7 +4333,7 @@ loadPackagedSharedFilmManifest();
         <label><input type="checkbox" id="o7-chain"${chain?" checked":""}> Play one after another</label>
         <button class="o7-mini" id="o7-clearf">Clear filters</button>
         ${g ? '<button class="o7-mini" data-shift="-1">PBP up 1</button><button class="o7-mini" data-shift="1">PBP down 1</button>' : ""}
-        <label class="o7-mini">Load CSV<input type="file" id="o7-bdfile" accept=".csv" hidden></label></span></div>
+        <label class="o7-mini">Load CSV<input type="file" id="o7-bdfile" hidden></label></span></div>
       ${condHtml(cols)}${extrasHtml(m, key)}
       <div class="o7-bdwrap"><table><thead><tr><th>#</th>${head}</tr></thead><tbody>${list.map(x=>`<tr data-row="${esc(x.c.id)}"${x.c.id===activeClipId?' class="on"':""}><td>▶ ${x.n+1}</td>${cols.map(h=>`<td title="${esc(x.r[h]||"")}">${esc(x.r[h]||"")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
     renderPocket(); const wrap = bd.querySelector(".o7-bdwrap"); wrap.scrollTop = top; wrap.scrollLeft = left;
@@ -5344,7 +5344,7 @@ loadPackagedSharedFilmManifest();
   const pbpKey = m => { const c = activeClip(); return (c && c.gameKey) || Object.keys(m.pbp||{})[0]; };
   function pbpTab(m){
     const key = pbpKey(m), g = m.pbp && m.pbp[key];
-    const load = '<label class="o7-f"><span>Load PBP CSV for this game</span><input type="file" id="o7-pbpfile" accept=".csv"></label>';
+    const load = '<label class="o7-f"><span>Load PBP CSV for this game</span><input type="file" id="o7-pbpfile"></label>';
     if(!g) return load;
     const rows = g.rows.map((r,k)=>({r,k})).filter(x=>allPbp || involves(x.r.text));
     return load + `<label><input type="checkbox" id="o7-allpbp"${allPbp?" checked":""}> Show every play</label>` + (rows.map(({r,k})=>{
@@ -5476,8 +5476,8 @@ loadPackagedSharedFilmManifest();
   imp.innerHTML = `<h3>Bring in a game</h3>
     <div class="video-form"><input type="text" id="o7-dv-q" placeholder="Search your Drive videos"><button class="btn" id="o7-dv-find">Find in Drive</button></div>
     <label>Game video<select id="o7-dv-file"></select></label>
-    <label>XChange file<input type="file" id="o7-xc" accept=".xchange,.xml"></label>
-    <label>Play-by-play CSV (optional)<input type="file" id="o7-csv" accept=".csv"></label>
+    <label>XChange file<input type="file" id="o7-xc"></label>
+    <label>Play-by-play CSV (optional)<input type="file" id="o7-csv"></label>
     <button class="btn primary" id="o7-dv-go">Bring in game</button>`;
   dlg.insertBefore(imp, closeBtn);
   $("#o7-dv-find", dlg).addEventListener("click", async ()=>{
@@ -5912,7 +5912,7 @@ window.O7_CHANGELOG = [
 addEventListener("load",()=>{ setTimeout(()=>{
   const dlg=document.querySelector("dialog.o7-add"); if(!dlg) return;
   const back=location.origin+location.pathname, box=document.createElement("div");
-  box.innerHTML='<h3>Google Drive</h3><textarea id="pd-id" rows="3" style="width:100%" placeholder="Paste your OAuth file text or Client ID"></textarea><button class="btn primary" id="pd-go">Connect Drive</button> <select id="pd-list" style="max-width:100%"></select> <button class="btn" id="pd-get">Add from Drive</button><p id="pd-msg"></p>';
+  box.innerHTML='<h3>Google Drive</h3><label>Choose your Google JSON file <input type="file" id="pd-file"></label><textarea id="pd-id" rows="3" style="width:100%" placeholder="Paste your OAuth file text or Client ID"></textarea><button class="btn primary" id="pd-go">Connect Drive</button> <select id="pd-list" style="max-width:100%"></select> <button class="btn" id="pd-get">Add from Drive</button><p id="pd-msg"></p>';
   dlg.prepend(box);
   const $=s=>box.querySelector(s), say=t=>{$("#pd-msg").textContent=t;};
   const hash=new URLSearchParams(location.hash.slice(1));
@@ -5922,6 +5922,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
   async function list(){ try{ const d=await (await api("?pageSize=100&orderBy=modifiedTime desc&fields=files(id,name,size)&q="+encodeURIComponent("mimeType contains 'video/' and trashed=false"))).json();
     $("#pd-list").replaceChildren(...d.files.map(f=>new Option(f.name+" ("+Math.round(f.size/1048576)+" MB)",f.id))); say(d.files.length?"Connected. Pick a video.":"Connected, but no videos found."); }catch(e){ say(e.message); } }
   $("#pd-id").value=localStorage.getItem("pd-client")||"";
+  $("#pd-file").onchange=async e=>{ const f=e.target.files[0]; if(f){ $("#pd-id").value=await f.text(); say("File read. Tap Connect Drive."); } };
   $("#pd-go").onclick=()=>{ const text=$("#pd-id").value, id=(text.match(/[\w-]+\.apps\.googleusercontent\.com/)||[])[0];
     if(!id){ say("No Client ID found in that text."); return; }
     if(/"installed"/.test(text)){ say("That is a Desktop client. Make a Web application client instead."); return; }
@@ -5934,6 +5935,28 @@ addEventListener("load",()=>{ setTimeout(()=>{
       activeClipId=id; saveState(); renderVideoPane(meta); dlg.close(); }catch(e){ say("Could not add it: "+e.message); } };
   if(token()) list();
 },500); });
+</script>
+<script>
+/* phone: the upload button saves videos from the Files app onto this phone */
+(()=>{ const btn=document.getElementById("video-upload-btn"); if(!btn) return; btn.textContent="Add video from Files";
+  document.addEventListener("click", async e=>{
+    if(e.target.id!=="video-upload-btn") return;
+    e.stopImmediatePropagation();
+    const input=document.getElementById("video-file-input"), player=currentFilmPlayerId;
+    if(!player){ showToast("Select a player first"); return; }
+    if(!input.files.length){ showToast("Choose a video first"); return; }
+    const meta=getMeta(player), added=[];
+    try{
+      for(const [n,file] of [...input.files].entries()){
+        const id="vc"+(Date.now()+n); await idbPutBlob(id,file);
+        added.push({id,kind:"upload",fileKey:id,url:"",filename:file.name,label:file.name.replace(/\.[^.]+$/,""),...selectedVideoGame(meta),statKey:null});
+      }
+    }catch(err){ showToast("Not enough space on this phone"); }
+    if(!added.length) return;
+    meta.videoClips=[...(meta.videoClips||[]),...added]; activeClipId=added[0].id; input.value=""; saveState(); renderVideoPane(meta);
+    document.querySelector("dialog.o7-add")?.close(); showToast(added.length+" video(s) added");
+  }, true);
+})();
 </script>
 </body>
 </html>
