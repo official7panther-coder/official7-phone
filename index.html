@@ -5959,7 +5959,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
   box.innerHTML='<h3>Bring in a game</h3>'+
     '<div id="pd-login"><input id="pd-id" placeholder="Client ID"><input type="file" id="pd-file"><button class="btn primary" id="pd-go">Connect Drive</button></div>'+
     '<div id="pd-main"><div class="video-form"><input id="pd-q" type="search" placeholder="Search your Drive videos" enterkeyhint="search"><button class="btn primary" id="pd-search">Find in Drive</button></div>'+
-    '<label>Game video<select id="pd-video"><option value="">Search Drive to choose a game video</option></select></label><input id="pd-game" placeholder="Game name (optional)" hidden><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div><label>XChange file<input type="file" id="pd-xc"></label><label>Play-by-play CSV (optional)<input type="file" id="pd-pbp"></label><button class="btn primary" id="pd-bring">Bring in game</button><div id="pd-related"></div></div><p id="pd-msg"></p><button class="btn" id="pd-close">Close</button>';
+    '<label>Game video<select id="pd-video"><option value="">Search Drive to choose a game video</option></select></label><input id="pd-game" placeholder="Game name (optional)" hidden><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div><label>XChange file<select id="pd-xc-drive"><option value="">Choose XChange from Drive</option></select></label><label>Play-by-play CSV (optional)<select id="pd-pbp-drive"><option value="">Choose PBP from Drive (optional)</option></select></label><label>Local XChange/PBP files (optional)<input type="file" id="pd-xc" multiple></label><button class="btn primary" id="pd-bring">Bring in game</button><div id="pd-related"></div></div><p id="pd-msg"></p><button class="btn" id="pd-close">Close</button>';
   // Put the complete Drive search bar first and keep the legacy controls
   // collapsed below it. Search is no longer limited to the first few files.
   dlg.append(box,more);
@@ -5992,7 +5992,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
     if(!r.ok) throw new Error("Drive error "+r.status); return r; }
   const isFolder=f=>f.mimeType==="application/vnd.google-apps.folder";
   let folderName="";
-  let chosen=null, findLast=[];
+  let chosen=null, findLast=[], relatedFiles=[];
   async function find(q, pageToken=""){
     say("Searching…"); $("#pd-results").replaceChildren();
     try{
@@ -6013,12 +6013,12 @@ addEventListener("load",()=>{ setTimeout(()=>{
     const url="./__drive/"+encodeURIComponent(video.id), seconds=await videoLength(url), frames=Math.max(...plays.flatMap(p=>p.views.map(v=>v.at+v.len))), fps=[29.97,30,59.94,60].reduce((best,f)=>seconds&&Math.abs(frames/f-seconds)<Math.abs(frames/best-seconds)?f:best,59.94), name=(doc.querySelector("FileName")?.textContent||file.name).replace(/\.\w+$/,'');
     const clips=plays.map(p=>{ const id="dx-"+video.id+"-"+p.n, info=cinfo(meta,id), marks={}; p.views.forEach(v=>{const cam=v.cam; if(/^SB|^(A22|ALL)/i.test(cam)) marks["All-22"]=v.at/fps; else if(/^(SL|SIDE)/i.test(cam)) marks.Sideline=v.at/fps; else if(/EZ|END|HBT|VBT/i.test(cam)) marks[Object.keys(marks).includes("End Zone")?"End Zone 2":"End Zone"]=v.at/fps;}); info.marks=marks; return {id,kind:"drive",driveId:video.id,url,label:"Play "+p.n,gameKey:key,gameLabel:name,start:Math.min(...Object.values(marks),p.views[0].at/fps),end:Math.max(...p.views.map(v=>v.at+v.len))/fps}; });
     meta.videoClips=[...(meta.videoClips||[]).filter(c=>c.driveId!==video.id),...clips]; meta.videoGames=meta.videoGames||[]; if(!meta.videoGames.some(g=>g.gameKey===key)) meta.videoGames.push({gameKey:key,label:name}); saveState(); activeClipId=clips[0].id; renderVideoPane(meta); showToast(clips.length+" plays connected from Drive"); }
-  async function showRelated(video){ const panel=$("#pd-related"); panel.innerHTML="<h3>Related game files</h3><p>Looking in the same Drive folder…</p>"; try{ const files=await related(video); panel.innerHTML="<h3>Related game files</h3>"+(files.length?files.map(f=>`<button class="btn" data-related="${f.id}">${isXml(f)?"XChange":"PBP"}: ${f.name}</button>`).join(""):"<p>No XChange or PBP file found in this video’s Drive folder.</p>"); files.forEach(f=>panel.querySelector(`[data-related="${f.id}"]`).onclick=async()=>{try{await attachRelated(video,f);}catch(e){say("Could not connect it: "+e.message);}}); }catch(e){panel.innerHTML="<p>Could not load related Drive files.</p>";} }
+  async function showRelated(video){ const panel=$("#pd-related"); panel.innerHTML="<h3>Related game files</h3><p>Looking in the same Drive folder…</p>"; try{ relatedFiles=await related(video); const xml=relatedFiles.filter(isXml), csv=relatedFiles.filter(isCsv); $("#pd-xc-drive").innerHTML='<option value="">Choose XChange from Drive</option>'+xml.map(f=>`<option value="${f.id}">${f.name}</option>`).join(""); $("#pd-pbp-drive").innerHTML='<option value="">Choose PBP from Drive (optional)</option>'+csv.map(f=>`<option value="${f.id}">${f.name}</option>`).join(""); panel.innerHTML="<h3>Related game files</h3>"+(relatedFiles.length?relatedFiles.map(f=>`<button class="btn" data-related="${f.id}">${isXml(f)?"XChange":"PBP"}: ${f.name}</button>`).join(""):"<p>No XChange or PBP file found in this video’s Drive folder.</p>"); relatedFiles.forEach(f=>panel.querySelector(`[data-related="${f.id}"]`).onclick=async()=>{try{say("Connecting "+f.name+" from Drive…");await attachRelated(video,f);say("Connected "+f.name+" successfully.");}catch(e){say("Could not connect it: "+e.message);}}); }catch(e){panel.innerHTML="<p>Could not load related Drive files.</p>";say("Could not load related Drive files: "+e.message);} }
   const clean=t=>t.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
   function search(){ const t=$("#pd-q").value.trim(); folderName=""; $("#pd-back").hidden=true; find((t?"name contains '"+clean(t)+"' and ":"'root' in parents and ")+"trashed=false"); }
   $("#pd-search").onclick=search;
   $("#pd-video").onchange=()=>{ chosen=(findLast||[]).find(f=>f.id===$("#pd-video").value)||null; if(chosen) showRelated(chosen); };
-  $("#pd-bring").onclick=()=>{ if(!chosen){say("Search Drive and choose a game video first.");return;} open(chosen); };
+  $("#pd-bring").onclick=async()=>{ if(!chosen){say("Search Drive and choose a game video first.");return;} const xc=relatedFiles.find(f=>f.id===$("#pd-xc-drive").value), pbp=relatedFiles.find(f=>f.id===$("#pd-pbp-drive").value); if(!xc){say("Choose the XChange file from Drive before pressing Bring in game.");return;} say("Bringing in game, XChange plays, and PBP from Drive…"); try{ await open(chosen); await attachRelated(chosen,xc); if(pbp) await attachRelated(chosen,pbp); say("Game added successfully: XChange plays and PBP connected."); showToast("Game, XChange, and PBP added"); dlg.close(); }catch(e){say("Could not bring in game: "+e.message);} };
   $("#pd-q").onkeydown=e=>{ if(e.key==="Enter"){ e.preventDefault(); search(); } };
   $("#pd-back").onclick=()=>{ $("#pd-q").value=""; search(); };
   async function open(f){
@@ -6029,7 +6029,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
     try{
       if(!(await syncDriveStream())) throw new Error("Drive streaming is unavailable in this browser.");
       const meta=getMeta(player), existing=(meta.videoClips||[]).find(x=>x.driveId===f.id);
-      if(existing){ activeClipId=existing.id; renderVideoPane(meta); say(""); dlg.close(); showToast("That Drive video is already added"); return; }
+      if(existing){ activeClipId=existing.id; renderVideoPane(meta); await showRelated(f); say("Video already added. Choose XChange and PBP from Drive, then press Bring in game."); showToast("Drive video already added"); return; }
       const id="vc"+Date.now(), label=$("#pd-game").value.trim()||folderName;
       let game={gameKey:null,gameLabel:null};
       if(label){ meta.videoGames=meta.videoGames||[]; let g=meta.videoGames.find(x=>x.label===label); if(!g){ g={gameKey:"custom:"+player+":"+Date.now(),label}; meta.videoGames.push(g); } game={gameKey:g.gameKey,gameLabel:label}; }
