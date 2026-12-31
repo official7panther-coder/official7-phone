@@ -5953,7 +5953,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
   box.innerHTML='<button class="btn" id="pd-close">Close</button><h3>Google Drive</h3>'+
     '<div id="pd-login"><input id="pd-id" placeholder="Client ID"><input type="file" id="pd-file"><button class="btn primary" id="pd-go">Connect Drive</button></div>'+
     '<div id="pd-main"><div class="row"><input id="pd-q" type="search" placeholder="Search a game, folder or file" enterkeyhint="search"><button class="btn primary" id="pd-search">Search</button></div>'+
-    '<input id="pd-game" placeholder="Game name (optional)"><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div></div><p id="pd-msg"></p>';
+    '<input id="pd-game" placeholder="Game name (optional)"><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div><div id="pd-related"></div></div><p id="pd-msg"></p>';
   // Put the complete Drive search bar first and keep the legacy controls
   // collapsed below it. Search is no longer limited to the first few files.
   dlg.append(box,more);
@@ -5989,13 +5989,23 @@ addEventListener("load",()=>{ setTimeout(()=>{
   async function find(q, pageToken=""){
     say("Searching…"); $("#pd-results").replaceChildren();
     try{
-      const params={q,pageSize:"1000",orderBy:"folder,name",fields:"nextPageToken,files(id,name,mimeType,modifiedTime,size)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}; if(pageToken) params.pageToken=pageToken;
+      const params={q,pageSize:"1000",orderBy:"folder,name",fields:"nextPageToken,files(id,name,mimeType,modifiedTime,size,parents,fullFileExtension)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}; if(pageToken) params.pageToken=pageToken;
       const d=await (await api("?"+new URLSearchParams(params))).json();
       d.files.forEach(f=>{ const b=document.createElement("button"); b.className="btn"; b.textContent=(isFolder(f)?"📁 ":/^video\//.test(f.mimeType)?"🎬 ":"📄 ")+f.name; b.onclick=()=>open(f); $("#pd-results").appendChild(b); });
       if(d.nextPageToken){ const b=document.createElement("button"); b.className="btn"; b.textContent="Load more Drive files"; b.onclick=()=>find(q,d.nextPageToken); $("#pd-results").appendChild(b); }
       say(d.files.length?d.files.length+" found":"Nothing found. Try one word of the name.");
     }catch(e){ say(e.message); }
   }
+  const isXml=f=>/xml|xchange/i.test(f.name||"")||/\.xml$/i.test(f.name||"");
+  const isCsv=f=>/csv|play.?by.?play|pbp/i.test((f.name||"")+" "+(f.mimeType||""));
+  async function driveText(id){ const r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&supportsAllDrives=true",{headers:{Authorization:"Bearer "+token()}}); if(!r.ok) throw new Error("Drive file error "+r.status); return r.text(); }
+  async function related(video){ const parent=(video.parents||[])[0]; if(!parent) return []; const q="'"+parent+"' in parents and trashed=false"; const d=await (await api("?"+new URLSearchParams({q,pageSize:"1000",orderBy:"name",fields:"files(id,name,mimeType,size,parents,fullFileExtension)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json(); return (d.files||[]).filter(f=>f.id!==video.id&&!isFolder(f)&&(isXml(f)||isCsv(f))); }
+  async function attachRelated(video,file){ const meta=getMeta(currentFilmPlayerId), key="custom:drive:"+video.id, text=await driveText(file.id); if(isCsv(file)){ const rows=readCsv(text); if(!rows.length) throw new Error("The PBP file has no rows."); setPbp(meta,key,rows); meta.videoGames=meta.videoGames||[]; if(!meta.videoGames.some(g=>g.gameKey===key)) meta.videoGames.push({gameKey:key,label:video.name.replace(/\.[^.]+$/,'')}); saveState(); renderVideoPane(meta); showToast("PBP connected from Drive"); return; }
+    const doc=new DOMParser().parseFromString(text.replace(/^\uFEFF/,""),"application/xml"), plays=[...doc.querySelectorAll("Plays > Play")].map(p=>({n:p.querySelector("PlayNumber")?.textContent||"",views:[...p.querySelectorAll("View")].map(v=>({cam:v.querySelector("CameraView")?.textContent||"",at:Number(v.querySelector("MarkIn")?.textContent),len:Number(v.querySelector("Duration")?.textContent)}))})).filter(p=>p.views.length); if(!plays.length) throw new Error("No plays found in that XChange file.");
+    const url="./__drive/"+encodeURIComponent(video.id), seconds=await videoLength(url), frames=Math.max(...plays.flatMap(p=>p.views.map(v=>v.at+v.len))), fps=[29.97,30,59.94,60].reduce((best,f)=>seconds&&Math.abs(frames/f-seconds)<Math.abs(frames/best-seconds)?f:best,59.94), name=(doc.querySelector("FileName")?.textContent||file.name).replace(/\.\w+$/,'');
+    const clips=plays.map(p=>{ const id="dx-"+video.id+"-"+p.n, info=cinfo(meta,id), marks={}; p.views.forEach(v=>{const cam=v.cam; if(/^SB|^(A22|ALL)/i.test(cam)) marks["All-22"]=v.at/fps; else if(/^(SL|SIDE)/i.test(cam)) marks.Sideline=v.at/fps; else if(/EZ|END|HBT|VBT/i.test(cam)) marks[Object.keys(marks).includes("End Zone")?"End Zone 2":"End Zone"]=v.at/fps;}); info.marks=marks; return {id,kind:"drive",driveId:video.id,url,label:"Play "+p.n,gameKey:key,gameLabel:name,start:Math.min(...Object.values(marks),p.views[0].at/fps),end:Math.max(...p.views.map(v=>v.at+v.len))/fps}; });
+    meta.videoClips=[...(meta.videoClips||[]).filter(c=>c.driveId!==video.id),...clips]; meta.videoGames=meta.videoGames||[]; if(!meta.videoGames.some(g=>g.gameKey===key)) meta.videoGames.push({gameKey:key,label:name}); saveState(); activeClipId=clips[0].id; renderVideoPane(meta); showToast(clips.length+" plays connected from Drive"); }
+  async function showRelated(video){ const panel=$("#pd-related"); panel.innerHTML="<h3>Related game files</h3><p>Looking in the same Drive folder…</p>"; try{ const files=await related(video); panel.innerHTML="<h3>Related game files</h3>"+(files.length?files.map(f=>`<button class="btn" data-related="${f.id}">${isXml(f)?"XChange":"PBP"}: ${f.name}</button>`).join(""):"<p>No XChange or PBP file found in this video’s Drive folder.</p>"); files.forEach(f=>panel.querySelector(`[data-related="${f.id}"]`).onclick=async()=>{try{await attachRelated(video,f);}catch(e){say("Could not connect it: "+e.message);}}); }catch(e){panel.innerHTML="<p>Could not load related Drive files.</p>";} }
   const clean=t=>t.replace(/\\/g,"\\\\").replace(/'/g,"\\'");
   function search(){ const t=$("#pd-q").value.trim(); folderName=""; $("#pd-back").hidden=true; find((t?"name contains '"+clean(t)+"' and ":"'root' in parents and ")+"trashed=false"); }
   $("#pd-search").onclick=search;
@@ -6014,7 +6024,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
       let game={gameKey:null,gameLabel:null};
       if(label){ meta.videoGames=meta.videoGames||[]; let g=meta.videoGames.find(x=>x.label===label); if(!g){ g={gameKey:"custom:"+player+":"+Date.now(),label}; meta.videoGames.push(g); } game={gameKey:g.gameKey,gameLabel:label}; }
       meta.videoClips=[...(meta.videoClips||[]),{id,kind:"drive",driveId:f.id,url:"./__drive/"+encodeURIComponent(f.id),filename:f.name,label:f.name.replace(/\.[^.]+$/,""),...game,statKey:null}];
-      activeClipId=id; saveState(); renderVideoPane(meta); say(""); dlg.close(); showToast("Video added");
+      activeClipId=id; saveState(); renderVideoPane(meta); await showRelated(f); say("Video added. Choose the related XChange or PBP file below."); showToast("Video added");
     }catch(e){ say("Could not add it: "+e.message); }
   }
   show(); if(token()) search();
