@@ -5961,6 +5961,16 @@ addEventListener("load",()=>{ setTimeout(()=>{
   const $=s=>box.querySelector(s), say=t=>{$("#pd-msg").textContent=t;};
   const back=location.origin+location.pathname;
   const token=()=>{ const k=JSON.parse(localStorage.getItem("pd-token")||"null"); return k&&k.until>Date.now()?k.t:null; };
+  async function syncDriveStream(){
+    if(!("serviceWorker" in navigator)) return false;
+    try{
+      const reg=await navigator.serviceWorker.register("./official7-drive-sw.js",{scope:"./"});
+      await navigator.serviceWorker.ready;
+      const target=reg.active||navigator.serviceWorker.controller;
+      if(target) target.postMessage({type:"drive-token",token:token()});
+      return true;
+    }catch(e){ return false; }
+  }
   const show=()=>{ $("#pd-login").hidden=!!token(); $("#pd-main").hidden=!token(); };
   const hash=new URLSearchParams(location.hash.slice(1));
   if(hash.get("access_token")){ localStorage.setItem("pd-token",JSON.stringify({t:hash.get("access_token"),until:Date.now()+(+hash.get("expires_in")-60)*1000})); history.replaceState(null,"",back); }
@@ -5995,13 +6005,15 @@ addEventListener("load",()=>{ setTimeout(()=>{
     if(isFolder(f)){ folderName=f.name; $("#pd-back").hidden=false; find("'"+f.id+"' in parents and trashed=false"); return; }
     if(!/^video\//.test(f.mimeType)){ say("Only videos can be added on the phone."); return; }
     const player=currentFilmPlayerId; if(!player){ say("Close this and pick a player first."); return; }
-    say("Adding "+f.name+". Keep this screen open…");
+    say("Adding "+f.name+". Using the existing Drive video without making a phone copy…");
     try{
-      const id="vc"+Date.now(), blob=await (await api("/"+f.id+"?alt=media&supportsAllDrives=true")).blob(); await idbPutBlob("phone-"+id,blob);
-      const meta=getMeta(player), label=$("#pd-game").value.trim()||folderName;
+      if(!(await syncDriveStream())) throw new Error("Drive streaming is unavailable in this browser.");
+      const meta=getMeta(player), existing=(meta.videoClips||[]).find(x=>x.driveId===f.id);
+      if(existing){ activeClipId=existing.id; renderVideoPane(meta); say(""); dlg.close(); showToast("That Drive video is already added"); return; }
+      const id="vc"+Date.now(), label=$("#pd-game").value.trim()||folderName;
       let game={gameKey:null,gameLabel:null};
       if(label){ meta.videoGames=meta.videoGames||[]; let g=meta.videoGames.find(x=>x.label===label); if(!g){ g={gameKey:"custom:"+player+":"+Date.now(),label}; meta.videoGames.push(g); } game={gameKey:g.gameKey,gameLabel:label}; }
-      meta.videoClips=[...(meta.videoClips||[]),{id,kind:"upload",fileKey:"phone-"+id,url:"",filename:f.name,label:f.name.replace(/\.[^.]+$/,""),...game,statKey:null}];
+      meta.videoClips=[...(meta.videoClips||[]),{id,kind:"drive",driveId:f.id,url:"./__drive/"+encodeURIComponent(f.id),filename:f.name,label:f.name.replace(/\.[^.]+$/,""),...game,statKey:null}];
       activeClipId=id; saveState(); renderVideoPane(meta); say(""); dlg.close(); showToast("Video added");
     }catch(e){ say("Could not add it: "+e.message); }
   }
