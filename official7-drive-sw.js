@@ -1,5 +1,7 @@
 const DRIVE="https://www.googleapis.com/drive/v3/files/";
 let accessToken="";
+self.addEventListener("install",e=>e.waitUntil(self.skipWaiting()));
+self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("message",e=>{ if(e.data?.type==="drive-token") accessToken=String(e.data.token||""); });
 self.addEventListener("fetch",e=>{
   const u=new URL(e.request.url);
