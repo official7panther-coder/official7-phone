@@ -3214,7 +3214,11 @@ function renderVideoPane(meta){
   revokeActiveObjectUrl();
 
   if(active.kind === 'github' || active.kind === 'drive'){
-    box.innerHTML = `<video controls playsinline src="${active.url}"></video>`;
+    const legacyId=String(active.url||"").match(/^o7drive:\/\/video\/(.+)$/)?.[1], driveId=active.driveId||legacyId;
+    const src=active.kind==='drive'&&driveId?"./__drive/"+encodeURIComponent(decodeURIComponent(driveId)):active.url;
+    if(active.kind==='drive'&&src!==active.url){ active.url=src; saveState(); }
+    box.innerHTML = `<video controls playsinline preload="metadata" src="${src}"></video>`;
+    const media=box.querySelector("video"); media.addEventListener("error",()=>{ const e=media.error; box.insertAdjacentHTML("beforeend",`<div class="video-error"><p><strong>Drive video could not play.</strong></p><p>Media error ${e?.code||"unknown"}. Reopen the new app link and reconnect this Drive video if authorization expired.</p></div>`); });
   } else if(active.kind === 'upload'){
     box.innerHTML = `<div class="video-placeholder"><p>Loading your video…</p></div>`;
     idbGetBlob(active.fileKey).then(blob=>{
