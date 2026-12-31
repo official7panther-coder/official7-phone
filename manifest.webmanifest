@@ -1,7 +1,7 @@
 {
   "name": "Official 7 Mobile",
   "short_name": "Official 7",
-  "start_url": "./?v=8c2b73d",
+  "start_url": "./?v=phone-drive-import-fix",
   "display": "standalone",
   "background_color": "#04060a",
   "theme_color": "#061027",

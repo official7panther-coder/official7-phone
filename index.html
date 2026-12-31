@@ -5966,7 +5966,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
   more.querySelectorAll("h3,button").forEach(el=>{ if(/bring in a game/i.test(el.textContent)) el.closest("div").style.display="none"; });
   const $=s=>box.querySelector(s), say=t=>{$("#pd-msg").textContent=t;};
   const back=location.origin+location.pathname;
-  const token=()=>{ const k=JSON.parse(localStorage.getItem("pd-token")||"null"); return k&&k.until>Date.now()?k.t:null; };
+  const token=()=>{ let k=null; try{k=JSON.parse(localStorage.getItem("pd-token")||"null");}catch(e){} return k&&k.t&&(!k.until||k.until>Date.now())?k.t:null; };
   async function syncDriveStream(){
     if(!("serviceWorker" in navigator)) return false;
     try{
@@ -6006,7 +6006,8 @@ addEventListener("load",()=>{ setTimeout(()=>{
   }
   const isXml=f=>/xml|xchange/i.test(f.name||"")||/\.xml$/i.test(f.name||"");
   const isCsv=f=>/csv|play.?by.?play|pbp/i.test((f.name||"")+" "+(f.mimeType||""));
-  async function driveText(id){ const r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&supportsAllDrives=true",{headers:{Authorization:"Bearer "+token()}}); if(!r.ok) throw new Error("Drive file error "+r.status); return r.text(); }
+  const videoLength=url=>new Promise(done=>{ const v=document.createElement("video"); let finished=false; const end=n=>{if(finished)return;finished=true;done(Number.isFinite(n)?n:0);}; v.preload="metadata"; v.onloadedmetadata=()=>end(v.duration); v.onerror=()=>end(0); setTimeout(()=>end(0),20000); v.src=url; });
+  async function driveText(id){ const r=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(id)+"?alt=media&supportsAllDrives=true",{headers:{Authorization:"Bearer "+token()}}); if(r.status===401){localStorage.removeItem("pd-token");show();throw new Error("Drive sign-in expired. Connect Drive again.");} if(!r.ok) throw new Error("Drive file error "+r.status); return r.text(); }
   async function related(video){ const parent=(video.parents||[])[0]; if(!parent) return []; const q="'"+parent+"' in parents and trashed=false"; const d=await (await api("?"+new URLSearchParams({q,pageSize:"1000",orderBy:"name",fields:"files(id,name,mimeType,size,parents,fullFileExtension)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json(); return (d.files||[]).filter(f=>f.id!==video.id&&!isFolder(f)&&(isXml(f)||isCsv(f))); }
   async function attachRelated(video,file){ const meta=getMeta(currentFilmPlayerId), key="custom:drive:"+video.id, text=await driveText(file.id); if(isCsv(file)){ const rows=readCsv(text); if(!rows.length) throw new Error("The PBP file has no rows."); setPbp(meta,key,rows); meta.videoGames=meta.videoGames||[]; if(!meta.videoGames.some(g=>g.gameKey===key)) meta.videoGames.push({gameKey:key,label:video.name.replace(/\.[^.]+$/,'')}); saveState(); renderVideoPane(meta); showToast("PBP connected from Drive"); return; }
     const doc=new DOMParser().parseFromString(text.replace(/^\uFEFF/,""),"application/xml"), plays=[...doc.querySelectorAll("Plays > Play")].map(p=>({n:p.querySelector("PlayNumber")?.textContent||"",views:[...p.querySelectorAll("View")].map(v=>({cam:v.querySelector("CameraView")?.textContent||"",at:Number(v.querySelector("MarkIn")?.textContent),len:Number(v.querySelector("Duration")?.textContent)}))})).filter(p=>p.views.length); if(!plays.length) throw new Error("No plays found in that XChange file.");
