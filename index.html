@@ -5472,7 +5472,10 @@ loadPackagedSharedFilmManifest();
   videoBox.addEventListener("loadedmetadata", renderLine, true);
 
   /* ---------- game from Drive + XChange cuts + play-by-play CSV ---------- */
-  const imp = document.createElement("div"); imp.hidden = !window.official7;
+  // The phone uses the OAuth search panel below. Do not expose the desktop-only
+  // dropdown/o7drive flow in Safari: it can show a partial list and cannot load
+  // the Electron o7drive:// protocol, which caused "Load failed" on iPhone.
+  const imp = document.createElement("div"); imp.hidden = true;
   imp.innerHTML = `<h3>Bring in a game</h3>
     <div class="video-form"><input type="text" id="o7-dv-q" placeholder="Search your Drive videos"><button class="btn" id="o7-dv-find">Find in Drive</button></div>
     <label>Game video<select id="o7-dv-file"></select></label>
@@ -5951,6 +5954,8 @@ addEventListener("load",()=>{ setTimeout(()=>{
     '<div id="pd-login"><input id="pd-id" placeholder="Client ID"><input type="file" id="pd-file"><button class="btn primary" id="pd-go">Connect Drive</button></div>'+
     '<div id="pd-main"><div class="row"><input id="pd-q" type="search" placeholder="Search a game, folder or file" enterkeyhint="search"><button class="btn primary" id="pd-search">Search</button></div>'+
     '<input id="pd-game" placeholder="Game name (optional)"><button class="btn" id="pd-back" hidden>‹ Back to all of Drive</button><div id="pd-results"></div></div><p id="pd-msg"></p>';
+  // Put the complete Drive search bar first and keep the legacy controls
+  // collapsed below it. Search is no longer limited to the first few files.
   dlg.append(box,more);
   more.querySelectorAll("h3,button").forEach(el=>{ if(/bring in a game/i.test(el.textContent)) el.closest("div").style.display="none"; });
   const $=s=>box.querySelector(s), say=t=>{$("#pd-msg").textContent=t;};
@@ -5971,11 +5976,13 @@ addEventListener("load",()=>{ setTimeout(()=>{
     if(!r.ok) throw new Error("Drive error "+r.status); return r; }
   const isFolder=f=>f.mimeType==="application/vnd.google-apps.folder";
   let folderName="";
-  async function find(q){
+  async function find(q, pageToken=""){
     say("Searching…"); $("#pd-results").replaceChildren();
     try{
-      const d=await (await api("?"+new URLSearchParams({q,pageSize:"200",orderBy:"folder,name",fields:"files(id,name,mimeType)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}))).json();
+      const params={q,pageSize:"1000",orderBy:"folder,name",fields:"nextPageToken,files(id,name,mimeType,modifiedTime,size)",supportsAllDrives:"true",includeItemsFromAllDrives:"true"}; if(pageToken) params.pageToken=pageToken;
+      const d=await (await api("?"+new URLSearchParams(params))).json();
       d.files.forEach(f=>{ const b=document.createElement("button"); b.className="btn"; b.textContent=(isFolder(f)?"📁 ":/^video\//.test(f.mimeType)?"🎬 ":"📄 ")+f.name; b.onclick=()=>open(f); $("#pd-results").appendChild(b); });
+      if(d.nextPageToken){ const b=document.createElement("button"); b.className="btn"; b.textContent="Load more Drive files"; b.onclick=()=>find(q,d.nextPageToken); $("#pd-results").appendChild(b); }
       say(d.files.length?d.files.length+" found":"Nothing found. Try one word of the name.");
     }catch(e){ say(e.message); }
   }
