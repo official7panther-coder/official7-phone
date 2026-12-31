@@ -1,0 +1,16 @@
+{
+  "name": "Official 7 Mobile",
+  "short_name": "Official 7",
+  "start_url": "./?v=8c2b73d",
+  "display": "standalone",
+  "background_color": "#04060a",
+  "theme_color": "#061027",
+  "icons": [
+    {
+      "src": "./official7-logo.png",
+      "sizes": "979x828",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
