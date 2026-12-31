@@ -6046,7 +6046,7 @@ addEventListener("load",()=>{ setTimeout(()=>{
       activeClipId=id; saveState(); renderVideoPane(meta); await showRelated(f); say("Video added. Choose the related XChange or PBP file below."); showToast("Video added");
     }catch(e){ say("Could not add it: "+e.message); }
   }
-  show(); if(token()) search();
+  show(); if(token()){ syncDriveStream(); search(); }
 },600); });
 </script>
 </body>
