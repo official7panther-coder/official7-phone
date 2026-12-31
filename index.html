@@ -1456,7 +1456,7 @@ canvas.o7-draw,.o7-draw{touch-action:none}
         </div>
         <div class="video-form" style="margin-top:8px;">
           <input type="file" id="video-file-input" accept="video/*" multiple style="flex:1;">
-          <button class="btn primary" id="video-upload-btn">Upload to Google Drive</button>
+          <button class="btn primary" id="video-upload-btn">Add video</button>
           <button class="btn" id="o7-drive-connect">Connect Google Drive</button>
           <label style="flex-basis:100%"><input type="checkbox" id="o7-share"> Also publish publicly to GitHub (needs owner token, one file at a time)</label>
         </div>
@@ -3467,6 +3467,19 @@ document.getElementById('video-upload-btn').addEventListener('click', async even
   button.disabled = true;
   const added = [];
   let failed = 0;
+  if(!window.official7){
+    statusEl.textContent = "Saving to this phone. Keep the page open…";
+    for(const [n, file] of files.entries()){
+      const id = 'vc' + (Date.now() + n), fileKey = 'phone-' + id;
+      try{ await idbPutBlob(fileKey, file); added.push({ id, kind:'upload', fileKey, url:'', filename:file.name, label:file.name.replace(/\.[^.]+$/, ''), ...game, statKey }); }
+      catch(error){ failed = "Could not save it. The video may be too big for this phone."; }
+    }
+    button.disabled = false;
+    if(added.length){ meta.videoClips = [...(meta.videoClips || []), ...added]; activeClipId = added[0].id; saveState(); input.value = ""; }
+    statusEl.textContent = failed || ""; statusEl.style.display = failed ? 'block' : 'none';
+    renderVideoPane(meta); renderBoard(); showToast(added.length + " video(s) saved on this phone");
+    return;
+  }
   for(const [n, file] of files.entries()){
     const id = 'vc' + (Date.now() + n);
     try{
@@ -5459,7 +5472,7 @@ loadPackagedSharedFilmManifest();
   videoBox.addEventListener("loadedmetadata", renderLine, true);
 
   /* ---------- game from Drive + XChange cuts + play-by-play CSV ---------- */
-  const imp = document.createElement("div");
+  const imp = document.createElement("div"); imp.hidden = !window.official7;
   imp.innerHTML = `<h3>Bring in a game</h3>
     <div class="video-form"><input type="text" id="o7-dv-q" placeholder="Search your Drive videos"><button class="btn" id="o7-dv-find">Find in Drive</button></div>
     <label>Game video<select id="o7-dv-file"></select></label>
